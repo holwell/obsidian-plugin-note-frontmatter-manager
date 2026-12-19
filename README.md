@@ -5,8 +5,6 @@
 - 规范依据：`ObsidianVault/Meta/前置属性准则.md`（全库最小契约：每个笔记必须有 `type` 与 `id`；业务数据进 `data.<pluginId>`）
 - 设计依据：[架构设计.md](架构设计.md)
 
-> 本项目由 `base-frontmatter-manager` 重构而来（新名称、新契约、新 git 历史）。旧版的类型注册表、`skip` 白名单、类型变更事件与 `category` 字段已全部移除。
-
 ## 范围
 
 - 只处理 `type` 缺失 / 空串 / `note`（大小写不敏感）的笔记；`type` 为 `card`、`post` 等其他值时**完全不碰**。
@@ -27,7 +25,7 @@
 
 字段顺序：`aliases → tags → type → ctime → mtime → committed → id → data → 其他字段`。
 
-`category` 不再管理（归属由目录承担、话题由 `tags` 承担）；已有笔记里的空 `category` 可一次性清理。
+本插件不管理 `category`（归属由目录承担、话题由 `tags` 承担）；已有笔记里的空 `category` 可一次性清理。
 
 ## 写入规则
 

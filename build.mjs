@@ -115,7 +115,7 @@ if (targetDir) {
   }
 }
 
-reportDeployState(targetDir, outFile, pluginDir);
+reportDeployState(targetDir, outFile, targetDir ?? pluginDir);
 process.exit(0);
 
 /**
