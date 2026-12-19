@@ -28,7 +28,8 @@ export default class NoteFrontmatterManager extends Plugin {
   private processor!: Processor;
   private eventDebouncer!: PathDebouncer;
   private readonly queues = new Map<string, Promise<void>>();
-  private layoutReady = false;
+  /** 已成功种下 type 的路径，避免同一次新建的多个事件重复写入。 */
+  private readonly seeded = new Set<string>();
 
   async onload(): Promise<void> {
     this.writer = new FrontmatterWriter(this.app);
@@ -47,11 +48,6 @@ export default class NoteFrontmatterManager extends Plugin {
       data: () => this.data,
       generateId: () => generateUuid().value,
       now: () => Date.now(),
-    });
-
-    // 加载期会为已有文件发出 create 事件；只在布局就绪后处理新建事件。
-    this.app.workspace.onLayoutReady(() => {
-      this.layoutReady = true;
     });
 
     this.registerEvents();
@@ -123,19 +119,19 @@ export default class NoteFrontmatterManager extends Plugin {
         if (!(file instanceof TFile)) return;
         // 自写回显必须在事件入口消费，不能放到防抖之后用时间窗判断。
         if (this.writer.consumeEcho(file.path)) return;
+        // create 事件可能早于布局就绪，或被编辑器首轮保存抢占；
+        // 对刚创建且还没有 type 的文件，modify 时再补种一次。
+        this.seedIfFresh(file);
         this.debounce(file.path);
       }),
     );
 
-    // 新建文件：布局就绪后、且文件确实是刚创建的，才种下空的 type 键。
+    // 新建文件：只靠 ctime 新鲜度判断（不再依赖布局就绪回调，
+    // 否则启动期间创建的第一篇笔记会被漏掉）。
     this.registerEvent(
       this.app.vault.on("create", (file) => {
-        if (!this.layoutReady) return;
         if (!(file instanceof TFile)) return;
-        if (!this.data.settings.seedTypeOnCreate) return;
-        if (!shouldManagePath(file.path)) return;
-        if (Date.now() - file.stat.ctime > FRESH_CREATE_MS) return;
-        void this.runSeed(file);
+        this.seedIfFresh(file);
       }),
     );
 
@@ -144,6 +140,7 @@ export default class NoteFrontmatterManager extends Plugin {
         if (!(file instanceof TFile)) return;
         this.writer.forget(oldPath);
         this.eventDebouncer.cancel(oldPath);
+        if (this.seeded.delete(oldPath)) this.seeded.add(file.path);
       }),
     );
 
@@ -152,13 +149,27 @@ export default class NoteFrontmatterManager extends Plugin {
         this.writer.forget(file.path);
         this.eventDebouncer.cancel(file.path);
         this.queues.delete(file.path);
+        this.seeded.delete(file.path);
       }),
     );
   }
 
+  /** 刚创建且没有 type 键的文件：种下空 type（create/modify 共用）。 */
+  private seedIfFresh(file: TFile): void {
+    if (!this.data.settings.seedTypeOnCreate) return;
+    if (!shouldManagePath(file.path)) return;
+    if (Date.now() - file.stat.ctime > FRESH_CREATE_MS) return;
+    void this.runSeed(file);
+  }
+
   private async runSeed(file: TFile): Promise<void> {
+    if (this.seeded.has(file.path)) return;
     try {
-      await seedTypeField({ app: this.app, writer: this.writer }, file);
+      const outcome = await seedTypeField(
+        { app: this.app, writer: this.writer },
+        file,
+      );
+      if (outcome?.wrote) this.seeded.add(file.path);
     } catch (error) {
       console.warn(
         `[note-frontmatter-manager] 写入类型种子 ${file.path} 失败：${
