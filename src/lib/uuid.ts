@@ -6,8 +6,8 @@
  * 2. `crypto.getRandomValues()` 自实现 v4（安卓 WebView 常见）
  * 3. 时间戳 + Math.random 兜底（同时打一条诊断）
  *
- * 不使用 `node:crypto` —— FSRS 已有教训：node 内置模块在 app:// 协议下
- * 会被当作网络请求而失败（见《架构设计.md》§2.5）。
+ * 不使用 `node:crypto` —— node 内置模块在 app:// 协议下
+ * 会被当作网络请求而失败。
  */
 
 export type UuidSource = "randomUUID" | "getRandomValues" | "fallback";

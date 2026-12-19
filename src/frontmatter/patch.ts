@@ -1,5 +1,5 @@
 /**
- * WritePlan → 目标 frontmatter 对象（《开发落地.md》§5.2 第 3 点）。
+ * WritePlan → 目标 frontmatter 对象。
  *
  * 纯逻辑：不接触 Obsidian，也不负责真正写入。
  * 顺序契约在这里统一保证（先合并、再重排）。
