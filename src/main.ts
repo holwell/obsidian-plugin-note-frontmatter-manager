@@ -256,6 +256,7 @@ export default class NoteFrontmatterManager extends Plugin {
         writer: this.writer,
         hooks: () => this.api.commitHookList(),
         now: () => Date.now(),
+        generateId: () => generateUuid().value,
       },
       file,
     );
@@ -290,6 +291,7 @@ export default class NoteFrontmatterManager extends Plugin {
         writer: this.writer,
         hooks: () => [],
         now: () => Date.now(),
+        generateId: () => generateUuid().value,
       },
       file,
     );

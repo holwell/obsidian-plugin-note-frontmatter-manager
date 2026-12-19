@@ -4,6 +4,7 @@
  * 确认语义：`committed` 表示"自上次确认以来文件是否变过"。
  * 任何非自写的文件变化事件都会由 Processor 把它翻成 false；
  * 确认动作先让下游完成处置（提交钩子），再写 true 与 mtime，
+ * 并补齐缺失的 note 字段（已有值不动；已确认时只补缺失、不推进 mtime）。
  * 这次写入产生的 modify 回显由 writer 的自写回显守卫消费。
  * 顺序不可颠倒：先钩子，后宣称"已确认"。
  * 只处理 note 类型；其他类型返回 `not-note`。
@@ -11,6 +12,7 @@
 import { type App, type TFile } from "obsidian";
 import { formatTimestamp } from "../policy/timestamp.ts";
 import { isNoteType } from "../policy/fields.ts";
+import { buildCommitPlan } from "../policy/commit-plan.ts";
 import { readForPlanning } from "../frontmatter/reader.ts";
 import { FrontmatterWriter } from "../frontmatter/writer.ts";
 import type { CommitHook } from "../plugin-api.ts";
@@ -34,9 +36,10 @@ export interface CommitDeps {
   writer: FrontmatterWriter;
   hooks: () => CommitHook[];
   now: () => number;
+  generateId: () => string;
 }
 
-/** 执行确认动作。幂等：committed 已是 true 时不写入。 */
+/** 执行确认动作。 */
 export async function commitCurrentNote(
   deps: CommitDeps,
   file: TFile,
@@ -50,8 +53,29 @@ export async function commitCurrentNote(
   if (!isNoteType(read.frontmatter)) {
     return { committed: false, reason: "not-note" };
   }
-  if (read.frontmatter.committed === true) {
-    return { committed: false, reason: "already-committed" };
+
+  const fm = read.frontmatter;
+  const stat = { ctime: file.stat.ctime, mtime: file.stat.mtime };
+
+  // 已确认：不执行钩子、不推进 mtime；只补缺失字段（若都齐则无需重复确认）。
+  if (fm.committed === true) {
+    const repair = buildCommitPlan({
+      path: file.path,
+      frontmatter: fm,
+      stat,
+      timestamp: formatTimestamp(deps.now()),
+      generateId: deps.generateId,
+    });
+    if (repair === null) {
+      return { committed: false, reason: "not-note" };
+    }
+    if (repair.plan === null) {
+      return { committed: false, reason: "already-committed" };
+    }
+    const outcome = await writer.apply(file, repair.plan);
+    return outcome.wrote
+      ? { committed: true }
+      : { committed: false, reason: "write-failed", detail: outcome.detail };
   }
 
   // ① 先让下游处置（当前无业务钩子时直接通过）。
@@ -71,14 +95,18 @@ export async function commitCurrentNote(
     }
   }
 
-  // ② 全部成功后，一次性写 committed: true 与 mtime（内容修改时间）。
-  const timestamp = formatTimestamp(deps.now());
-  const outcome = await writer.apply(file, {
+  // ② 全部成功后，一次性写 committed: true、mtime，并补齐缺失字段。
+  const built = buildCommitPlan({
     path: file.path,
-    set: { committed: true, mtime: timestamp },
-    touched: ["committed", "mtime"],
+    frontmatter: fm,
+    stat,
+    timestamp: formatTimestamp(deps.now()),
+    generateId: deps.generateId,
   });
-
+  if (built === null || built.plan === null) {
+    return { committed: false, reason: "write-failed", detail: "无法生成写入计划" };
+  }
+  const outcome = await writer.apply(file, built.plan);
   return outcome.wrote
     ? { committed: true }
     : { committed: false, reason: "write-failed", detail: outcome.detail };

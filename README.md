@@ -35,7 +35,7 @@
 - **未定型**：`type` 为空或缺失时任何逻辑都不碰，直到用户填成 `note` 或 `card`。
 - **真实变更**：任何非自写的 `vault.modify` 事件（含前置属性改动）都会把 `committed` 从 `true` 翻成 `false`（每个未确认周期只写一次）；已是 `false` 时不再写。
 - **自写回显**：本插件自己的写入也会触发 `modify`，在事件入口用按路径的一次性令牌消费掉（`watcher/echo-guard.ts`），不会把自己的写入误判为变更。
-- **确认动作**：先依次执行已登记的提交钩子，全部成功后写 `committed: true` 与 `mtime = 当前时刻`；任一钩子失败即中止。
+- **确认动作**：先依次执行已登记的提交钩子，全部成功后写 `committed: true` 与 `mtime = 当前时刻`，同时补齐缺失的 note 字段（`id`、`aliases`、`tags`、`ctime`；已有值不动）；已确认状态下只补缺失字段，不执行钩子、不推进 `mtime`。任一钩子失败即中止。
 - **类型分发**：按 `type` 值决定归谁管（空 → 忽略；`note` → 本插件；其他 → 不碰），目前暂住本插件。
 
 ## 命令
@@ -43,7 +43,7 @@
 | 命令 | 说明 |
 |---|---|
 | 初始化当前笔记的前置属性 | 以显式来源补齐当前 note 缺失的字段（不补其他类型，不翻 committed） |
-| 确认当前笔记（标记为已确认） | 执行提交钩子后写 `committed: true` 与 `mtime` |
+| 确认当前笔记（标记为已确认） | 执行提交钩子后写 `committed: true` 与 `mtime`，并补齐缺失的 note 字段 |
 | 清理当前笔记的业务属性（保留 type 与 id） | 移除 `aliases`/`tags`/`ctime`/`mtime`/`committed`，保留 `type`/`id` |
 
 ## 设置
@@ -85,6 +85,7 @@ src/
     echo-guard.ts        自写回显守卫（纯逻辑）
   policy/
     fields.ts            note 字段判定与写入计划（纯逻辑）
+    commit-plan.ts       确认动作的写入计划（纯逻辑）
     order.ts             字段顺序契约（纯逻辑）
     timestamp.ts         时间格式读写与比较（纯逻辑）
   frontmatter/

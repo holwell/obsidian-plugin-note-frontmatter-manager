@@ -43,8 +43,15 @@ export function needsTypeSeed(frontmatter: Record<string, unknown>): boolean {
   return !hasKey(frontmatter, TYPE_FIELD);
 }
 
+/** 缺失的初始化字段（不含 type，type 由用户声明）。 */
+export function missingInitializeFields(
+  frontmatter: Record<string, unknown>,
+): string[] {
+  return INITIALIZE_FIELDS.filter((field) => !hasKey(frontmatter, field));
+}
+
 /** 单个字段在"缺失需要初始化"时的取值。无法取值时返回 undefined（保持缺失）。 */
-function valueForField(
+export function initialValueFor(
   field: string,
   stat: { ctime: number; mtime: number },
   fm: Record<string, unknown>,
@@ -111,7 +118,7 @@ export function buildWritePlan(input: WritePlanInput): WritePlan | null {
   if (trigger === "explicit" || firstTime) {
     for (const field of INITIALIZE_FIELDS) {
       if (hasKey(fm, field)) continue; // 只补缺失的键，已有值一律不动
-      const value = valueForField(
+      const value = initialValueFor(
         field,
         input.stat,
         fm,

@@ -5,6 +5,7 @@
  */
 import "./timestamp.test.ts";
 import "./fields.test.ts";
+import "./commit-plan.test.ts";
 import "./order-patch.test.ts";
 import "./scope.test.ts";
 import "./echo-guard.test.ts";
