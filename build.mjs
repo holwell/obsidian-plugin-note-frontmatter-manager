@@ -60,7 +60,7 @@ if (targetDir && !existsSync(targetDir)) {
 
 const banner = `/*
 Note Frontmatter Manager — 自动生成的构建产物，请勿手改。
-源码见 src/，契约见 ObsidianVault/Meta/前置属性准则.md，设计见 架构设计.md 与 开发落地.md。
+源码见 src/，契约见 ObsidianVault/Meta/前置属性准则.md，设计见 架构设计.md；字段顺序契约来自依赖包 obsidian-frontmatter-order。
 */
 `;
 

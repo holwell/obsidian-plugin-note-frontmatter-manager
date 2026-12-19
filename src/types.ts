@@ -13,8 +13,10 @@ export const ID_FIELD = "id";
 export const DATA_FIELD = "data";
 
 /**
- * note 类型拥有的字段，也是字段顺序契约：
- * aliases → tags → type → ctime → mtime → committed → id → data → 其他字段
+ * note 类型拥有的字段。
+ *
+ * 字段顺序契约不在这里定义：跨类型的顺序表（含排序插件的 priority）由共享包
+ * `obsidian-frontmatter-order` 提供，见 policy 之外的依赖与 frontmatter/patch.ts。
  */
 export const NOTE_FIELDS = [
   "aliases",
@@ -35,8 +37,6 @@ export const INITIALIZE_FIELDS = [
   "mtime",
   "committed",
 ] as const;
-
-export const FIELD_ORDER = [...NOTE_FIELDS, DATA_FIELD] as const;
 
 /** 写入计划：只包含真正需要写的键。 */
 export interface WritePlan {

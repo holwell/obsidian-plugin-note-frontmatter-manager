@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { FIELD_ORDER, isOrdered, reorder } from "../src/policy/order.ts";
+import { FIELD_ORDER, isOrdered, reorder } from "obsidian-frontmatter-order";
 import {
   applyPlanInPlace,
   mergePlan,
@@ -13,11 +13,12 @@ function plan(set: Record<string, unknown>): WritePlan {
 }
 
 describe("FIELD_ORDER", () => {
-  it("顺序为 aliases → tags → type → ctime → mtime → committed → id → data，不含 category", () => {
+  it("顺序为 aliases → tags → type → priority → ctime → mtime → committed → id → data，不含 category", () => {
     assert.deepEqual([...FIELD_ORDER], [
       "aliases",
       "tags",
       "type",
+      "priority",
       "ctime",
       "mtime",
       "committed",
@@ -140,5 +141,23 @@ describe("applyPlanInPlace", () => {
       "custom",
     ]);
     assert.equal(fm.committed, false);
+  });
+
+  it("保留排序插件的 priority，并放在 type 之后、ctime 之前", () => {
+    const fm: Record<string, unknown> = {
+      ctime: "2026-01-01",
+      id: "x",
+      priority: 10,
+      type: "note",
+    };
+    applyPlanInPlace(fm, plan({ committed: false }));
+    assert.deepEqual(Object.keys(fm), [
+      "type",
+      "priority",
+      "ctime",
+      "committed",
+      "id",
+    ]);
+    assert.equal(fm.priority, 10);
   });
 });

@@ -19,6 +19,9 @@
     "metadata"
   ],
   "license": "MIT",
+  "dependencies": {
+    "obsidian-frontmatter-order": "github:holwell/obsidian-frontmatter-order#v0.1.0"
+  },
   "devDependencies": {
     "@types/node": "^26.6.5",
     "esbuild": "^0.25.0",

@@ -5,7 +5,7 @@
  * 顺序契约在这里统一保证（先合并、再重排）。
  */
 import type { WritePlan } from "../types.ts";
-import { isOrdered, reorder } from "../policy/order.ts";
+import { isOrdered, reorder } from "obsidian-frontmatter-order";
 
 export interface MergeResult {
   next: Record<string, unknown>;

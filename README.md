@@ -24,7 +24,9 @@
 | `mtime` | **内容最近一次被确认的修改时间**（不是文件 mtime） | 插件 | 首次定型与确认动作；绝不倒退 |
 | `committed` | 自上次确认以来文件是否变过 | 插件置 `false`，只有确认动作置 `true` | 文件变化 → `false`（每周期一次）；确认 → `true` |
 
-字段顺序：`aliases → tags → type → ctime → mtime → committed → id → data → 其他字段`。
+字段顺序：`aliases → tags → type → priority → ctime → mtime → committed → id → data → 其他字段`。
+
+顺序表来自共享纯包 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order)（`FIELD_ORDER`、`reorder`、`isOrdered`），本插件以依赖引入并由 esbuild 打进 `main.js`。其中 `priority` 是排序插件的跨类型字段：本插件不写它，但重排时保留它并放在 `type` 之后。
 
 本插件不管理 `category`（归属由目录承担、话题由 `tags` 承担）；已有笔记里的空 `category` 可一次性清理。
 
@@ -76,7 +78,7 @@ src/
   processor.ts           编排：读取 → 类型分发 → 判定 → 写入
   settings.ts            设置结构与容错规范化
   plugin-api.ts          对外接口：提交钩子登记
-  types.ts               字段常量、顺序契约、领域类型
+  types.ts               字段常量、领域类型
   watcher/
     scope.ts             作用域过滤（纯逻辑）
     debounce.ts          按路径防抖（纯逻辑）
@@ -84,7 +86,6 @@ src/
   policy/
     fields.ts            note 字段判定与写入计划（纯逻辑）
     commit-plan.ts       确认动作的写入计划（纯逻辑）
-    order.ts             字段顺序契约（纯逻辑）
     timestamp.ts         时间格式读写与比较（纯逻辑）
   frontmatter/
     reader.ts            受管字段读取、编辑器缓冲区优先、坏 YAML 降级
@@ -99,6 +100,8 @@ test/                    纯逻辑单测
 ```
 
 `policy/**`、`watcher/scope.ts`、`watcher/debounce.ts`、`watcher/echo-guard.ts`、`frontmatter/patch.ts` 不 import `"obsidian"`，可离线单测。
+
+字段顺序契约不在本仓库内：由外部依赖 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order) 提供（`github:holwell/obsidian-frontmatter-order#v0.1.0`，已随仓库提交编译产物 `dist/`，安装时无需构建）。升级该包版本用 `pnpm update obsidian-frontmatter-order`。
 
 ## 已知取舍
 

@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      obsidian-frontmatter-order:
+        specifier: github:holwell/obsidian-frontmatter-order#v0.1.0
+        version: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/80d8a063f194cdeab402abaa2aac26e3a6332dec
     devDependencies:
       '@types/node':
         specifier: ^26.6.5
@@ -211,6 +215,10 @@ packages:
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
 
+  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/80d8a063f194cdeab402abaa2aac26e3a6332dec:
+    resolution: {gitHosted: true, integrity: sha512-zpo6XERG5s7WsCs9chhd+OvCYbYETeyWlGaxtoKHZXEoqpv+oklkAIOedZw/6FZfLn/iarpYHoRxEBbjxoloew==, tarball: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/80d8a063f194cdeab402abaa2aac26e3a6332dec}
+    version: 0.1.0
+
   obsidian@1.16.0:
     resolution: {integrity: sha512-kMnyIP3t1QrxUNyQVqs3hrobUS5cD1HJHPeK9pZBez+oY1Th6zYZ2/tgrE9etSURpmam76YBWGbhwU9lubHqJA==}
     peerDependencies:
@@ -370,6 +378,8 @@ snapshots:
       '@esbuild/win32-x64': 0.25.12
 
   moment@2.31.0: {}
+
+  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/80d8a063f194cdeab402abaa2aac26e3a6332dec: {}
 
   obsidian@1.16.0(@codemirror/state@6.7.6)(@codemirror/view@6.43.13):
     dependencies:
