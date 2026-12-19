@@ -30,6 +30,9 @@ export default class NoteFrontmatterManager extends Plugin {
   private readonly queues = new Map<string, Promise<void>>();
   /** 已成功种下 type 的路径，避免同一次新建的多个事件重复写入。 */
   private readonly seeded = new Set<string>();
+  /** 刚收到 create 事件的路径：ctime 可能尚未就绪，用集合兜底并定时清理。 */
+  private readonly justCreated = new Set<string>();
+  private readonly seedTimers = new Set<number>();
 
   async onload(): Promise<void> {
     this.writer = new FrontmatterWriter(this.app);
@@ -62,6 +65,9 @@ export default class NoteFrontmatterManager extends Plugin {
   onunload(): void {
     // 取消所有在途定时器并清空订阅，避免重载插件时出现幽灵回调。
     this.eventDebouncer?.cancelAll();
+    for (const id of this.seedTimers) window.clearTimeout(id);
+    this.seedTimers.clear();
+    this.justCreated.clear();
     this.api?.clear();
     // onunload 不会被 await，这里尽力而为地落一次配置。
     void this.savePluginData();
@@ -131,7 +137,9 @@ export default class NoteFrontmatterManager extends Plugin {
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         if (!(file instanceof TFile)) return;
-        this.seedIfFresh(file);
+        if (!this.data.settings.seedTypeOnCreate) return;
+        if (!shouldManagePath(file.path)) return;
+        this.scheduleSeed(file);
       }),
     );
 
@@ -141,6 +149,7 @@ export default class NoteFrontmatterManager extends Plugin {
         this.writer.forget(oldPath);
         this.eventDebouncer.cancel(oldPath);
         if (this.seeded.delete(oldPath)) this.seeded.add(file.path);
+        if (this.justCreated.delete(oldPath)) this.justCreated.add(file.path);
       }),
     );
 
@@ -154,11 +163,39 @@ export default class NoteFrontmatterManager extends Plugin {
     );
   }
 
-  /** 刚创建且没有 type 键的文件：种下空 type（create/modify 共用）。 */
+  /**
+   * create 事件本身不可靠：ctime 可能尚未就绪，编辑器也可能抢先持有空缓冲区。
+   * 这里登记路径并做两次定时重试（150ms / 700ms），10 秒后清理。
+   */
+  private scheduleSeed(file: TFile): void {
+    const path = file.path;
+    this.justCreated.add(path);
+    void this.runSeed(file);
+    for (const delay of [150, 700]) {
+      const id = window.setTimeout(() => {
+        this.seedTimers.delete(id);
+        const current = this.app.vault.getFileByPath(path);
+        if (current && this.justCreated.has(path)) void this.runSeed(current);
+      }, delay);
+      this.seedTimers.add(id);
+    }
+    const cleanup = window.setTimeout(() => {
+      this.seedTimers.delete(cleanup);
+      this.justCreated.delete(path);
+    }, FRESH_CREATE_MS);
+    this.seedTimers.add(cleanup);
+  }
+
+  /** modify 入口：刚 create 过（集合命中）或 ctime 新鲜且没有 type 键时补种。 */
   private seedIfFresh(file: TFile): void {
     if (!this.data.settings.seedTypeOnCreate) return;
     if (!shouldManagePath(file.path)) return;
-    if (Date.now() - file.stat.ctime > FRESH_CREATE_MS) return;
+    if (
+      !this.justCreated.has(file.path) &&
+      Date.now() - file.stat.ctime > FRESH_CREATE_MS
+    ) {
+      return;
+    }
     void this.runSeed(file);
   }
 
