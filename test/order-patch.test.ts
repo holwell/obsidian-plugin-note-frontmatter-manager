@@ -13,11 +13,12 @@ function plan(set: Record<string, unknown>): WritePlan {
 }
 
 describe("FIELD_ORDER", () => {
-  it("顺序为 aliases → tags → type → priority → ctime → mtime → committed → id → data，不含 category", () => {
+  it("顺序为 aliases → tags → type → addReverseCard → priority → ctime → mtime → committed → id → data，不含 category", () => {
     assert.deepEqual([...FIELD_ORDER], [
       "aliases",
       "tags",
       "type",
+      "addReverseCard",
       "priority",
       "ctime",
       "mtime",
@@ -159,5 +160,23 @@ describe("applyPlanInPlace", () => {
       "id",
     ]);
     assert.equal(fm.priority, 10);
+  });
+
+  it("保留卡片的 addReverseCard，并放在 type 之后、priority 之前", () => {
+    const fm: Record<string, unknown> = {
+      priority: 10,
+      id: "x",
+      addReverseCard: true,
+      type: "card",
+    };
+    applyPlanInPlace(fm, plan({ committed: false }));
+    assert.deepEqual(Object.keys(fm), [
+      "type",
+      "addReverseCard",
+      "priority",
+      "committed",
+      "id",
+    ]);
+    assert.equal(fm.addReverseCard, true);
   });
 });

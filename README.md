@@ -24,9 +24,9 @@
 | `mtime` | **内容最近一次被确认的修改时间**（不是文件 mtime） | 插件 | 首次定型与确认动作；绝不倒退 |
 | `committed` | 自上次确认以来文件是否变过 | 插件置 `false`，只有确认动作置 `true` | 文件变化 → `false`（每周期一次）；确认 → `true` |
 
-字段顺序：`aliases → tags → type → priority → ctime → mtime → committed → id → data → 其他字段`。
+字段顺序：`aliases → tags → type → addReverseCard → priority → ctime → mtime → committed → id → data → 其他字段`。
 
-顺序表来自共享纯包 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order)（`FIELD_ORDER`、`reorder`、`isOrdered`），本插件以依赖引入并由 esbuild 打进 `main.js`。其中 `priority` 是排序插件的跨类型字段：本插件不写它，但重排时保留它并放在 `type` 之后。
+顺序表来自共享纯包 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order)（`FIELD_ORDER`、`reorder`、`isOrdered`），本插件以依赖引入并由 esbuild 打进 `main.js`。其中 `addReverseCard` 是卡片类型的业务字段，`priority` 是排序插件的跨类型字段：本插件都不写，但重排时保留它们并放在 `type` 之后。
 
 本插件不管理 `category`（归属由目录承担、话题由 `tags` 承担）；已有笔记里的空 `category` 可一次性清理。
 
@@ -101,7 +101,7 @@ test/                    纯逻辑单测
 
 `policy/**`、`watcher/scope.ts`、`watcher/debounce.ts`、`watcher/echo-guard.ts`、`frontmatter/patch.ts` 不 import `"obsidian"`，可离线单测。
 
-字段顺序契约不在本仓库内：由外部依赖 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order) 提供（`github:holwell/obsidian-frontmatter-order#v0.1.0`，已随仓库提交编译产物 `dist/`，安装时无需构建）。升级该包版本用 `pnpm update obsidian-frontmatter-order`。
+字段顺序契约不在本仓库内：由外部依赖 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order) 提供（`github:holwell/obsidian-frontmatter-order#v0.2.0`，已随仓库提交编译产物 `dist/`，安装时无需构建）。升级该包版本用 `pnpm update obsidian-frontmatter-order`。
 
 ## 已知取舍
 
