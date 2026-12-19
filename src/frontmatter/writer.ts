@@ -1,17 +1,22 @@
 /**
- * 写入层：按路径串行 + 自写标记 + 原子写 + 收敛校验（《开发落地.md》§5.2）。
+ * 写入层：按路径串行 + 自写回显守卫 + 原子写 + 收敛校验。
  *
  * 三条必须守住的性质：
  * 1. 同一路径的写入串行，避免属性面板快速连改导致交错覆盖；
  * 2. 写入前后的键顺序符合契约（见 frontmatter/patch.ts）；
  * 3. 任何失败都不抛到事件回调里，只记诊断。
+ *
+ * 自写回显守卫（见 watcher/echo-guard.ts）：Obsidian 的 vault.modify 事件
+ * 不带来源信息，本插件自己的写入也会触发它。写入前在该路径上登记令牌，
+ * 事件入口消费掉紧随其后的那次 modify；只吞一次，带过期时间，写失败撤销。
  */
 import { type App, type TFile } from "obsidian";
 import type { WritePlan } from "../types.ts";
 import { applyPlanInPlace } from "./patch.ts";
+import { EchoGuard } from "../watcher/echo-guard.ts";
 
-/** 自写窗口：写入开始后这段时间内，该路径的变化事件视为回显。 */
-export const WRITE_WINDOW_MS = 200;
+/** 回显令牌有效期：超过这个时间未到达的 modify 不再当作回显。 */
+export const ECHO_TTL_MS = 1000;
 
 /** 单次会话内单个路径的写入次数超过此值时打一条诊断（帮助发现写入热点）。 */
 const WRITE_BUDGET_WARN = 10;
@@ -28,30 +33,24 @@ export interface WriteOutcome {
 
 export class FrontmatterWriter {
   private readonly app: App;
-  private readonly selfWrites = new Map<string, number>();
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly writeCounts = new Map<string, number>();
+  private readonly echoes = new EchoGuard(ECHO_TTL_MS);
 
   constructor(app: App) {
     this.app = app;
   }
 
-  /** 该路径是否处于自写窗口内。 */
-  isSelfWrite(path: string): boolean {
-    const at = this.selfWrites.get(path);
-    if (at === undefined) return false;
-    return Date.now() - at <= WRITE_WINDOW_MS;
-  }
-
-  /** 清理过期与删除路径留下的状态（避免长期驻留）。 */
-  sweep(now = Date.now()): void {
-    for (const [path, at] of this.selfWrites) {
-      if (now - at > WRITE_WINDOW_MS * 10) this.selfWrites.delete(path);
-    }
+  /**
+   * 事件入口调用：本次 modify 若是本插件刚写入的回显，消费并返回 true。
+   * 只消费一次；令牌过期时返回 false（按真实变更处理）。
+   */
+  consumeEcho(path: string, now = Date.now()): boolean {
+    return this.echoes.consume(path, now);
   }
 
   forget(path: string): void {
-    this.selfWrites.delete(path);
+    this.echoes.forget(path);
     this.queues.delete(path);
     this.writeCounts.delete(path);
   }
@@ -64,7 +63,7 @@ export class FrontmatterWriter {
   /**
    * 执行一次自定义变换（用于"清理本插件字段"这类删除操作）。
    *
-   * 走与 apply 相同的串行队列与自写窗口；`mutate` 抛错则放弃写入。
+   * 走与 apply 相同的串行队列与回显守卫；`mutate` 抛错则放弃写入。
    */
   mutate(file: TFile, mutate: (fm: Record<string, unknown>) => void): Promise<WriteOutcome> {
     const plan: WritePlan = {
@@ -116,8 +115,8 @@ export class FrontmatterWriter {
       return { wrote: false, reason: "plan-empty" };
     }
 
-    const started = Date.now();
-    this.selfWrites.set(path, started);
+    // 写入前登记回显令牌：随后的 modify 事件（可能在 await 期间同步到达）会被消费。
+    this.echoes.arm(path);
     this.writeCounts.set(path, (this.writeCounts.get(path) ?? 0) + 1);
     if ((this.writeCounts.get(path) ?? 0) === WRITE_BUDGET_WARN) {
       this.diag(
@@ -141,14 +140,12 @@ export class FrontmatterWriter {
         }
       });
     } catch (error) {
-      this.selfWrites.set(path, Date.now());
+      // 写入失败：撤销回显令牌，避免吞掉用户的下一次真实编辑。
+      this.echoes.cancel(path);
       const detail = error instanceof Error ? error.message : String(error);
       this.diag(`写入失败 ${path}：${detail}`);
       return { wrote: false, reason: "write-failed", detail };
     }
-
-    // 保持自写窗口：让紧随其后的变化事件被识别为回显。
-    this.selfWrites.set(path, Date.now());
 
     if (mutate) return { wrote: true };
 
@@ -165,7 +162,7 @@ export class FrontmatterWriter {
   /**
    * 收敛校验：重读受管字段，确认目标态已达成。
    *
-   * 只做一次，不做无限重试（《开发落地.md》§5.2 第 4 点）。
+   * 只做一次，不做无限重试。
    */
   private async verifyConverged(
     file: TFile,

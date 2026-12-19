@@ -30,15 +30,27 @@ export class SettingsTab extends PluginSettingTab {
       .setHeading()
       .setDesc(
         "管理 note 类型笔记的前置属性：type、id、aliases、tags、ctime、mtime、committed。" +
-          "type 与 id 是准则规定的必备字段；其他类型（如 card）由各自的插件负责。",
+          "type 为空表示未定型，不归本插件；其他类型（如 card）由各自的插件负责。",
       );
 
     new Setting(containerEl).setName("行为").setHeading();
 
     new Setting(containerEl)
+      .setName("新建笔记时写入空的 type 属性")
+      .setDesc(
+        "新建 .md 文件且没有 type 键时，写入 type: \"\"；等你填成 note 或 card 后，再由对应类型的插件初始化。",
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(data.settings.seedTypeOnCreate).onChange(async (value) => {
+          data.settings.seedTypeOnCreate = value;
+          await this.save();
+        }),
+      );
+
+    new Setting(containerEl)
       .setName("自动标记未确认变更")
       .setDesc(
-        "笔记发生真实变更时把 committed 置为 false。关闭后本插件不再自动写这个字段（仅用于调试）。",
+        "笔记文件发生变化（含前置属性）时，若 committed 为 true 则置为 false。关闭后本插件不再自动写这个字段（仅用于调试）。",
       )
       .addToggle((toggle) =>
         toggle.setValue(data.settings.autoMarkDirty).onChange(async (value) => {

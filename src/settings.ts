@@ -8,6 +8,8 @@ export const SCHEMA_VERSION = 1;
 export interface PluginSettings {
   /** 是否允许自动把 committed 翻成 false（调试开关）。 */
   autoMarkDirty: boolean;
+  /** 新建 .md 文件且没有 type 键时，是否写入空的 type 属性。 */
+  seedTypeOnCreate: boolean;
   /** 事件防抖时长（毫秒）。 */
   debounceMs: number;
 }
@@ -19,6 +21,7 @@ export interface PluginData {
 
 export const DEFAULT_SETTINGS: PluginSettings = {
   autoMarkDirty: true,
+  seedTypeOnCreate: true,
   debounceMs: 800,
 };
 
@@ -55,6 +58,9 @@ export function normalizeData(raw: unknown): {
     const s = settings as Record<string, unknown>;
     if (typeof s.autoMarkDirty === "boolean") {
       base.settings.autoMarkDirty = s.autoMarkDirty;
+    }
+    if (typeof s.seedTypeOnCreate === "boolean") {
+      base.settings.seedTypeOnCreate = s.seedTypeOnCreate;
     }
     if (
       typeof s.debounceMs === "number" &&

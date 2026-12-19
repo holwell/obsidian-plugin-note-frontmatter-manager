@@ -2,12 +2,13 @@
 
 管理 ObsidianVault 中 **`note` 类型笔记**的前置属性（frontmatter）：`type`、`id`、`aliases`、`tags`、`ctime`、`mtime`、`committed`。
 
-- 规范依据：`ObsidianVault/Meta/前置属性准则.md`（全库最小契约：每个笔记必须有 `type` 与 `id`；业务数据进 `data.<pluginId>`）
+- 规范依据：`ObsidianVault/Meta/前置属性准则.md`（全库最小契约：`type` 可空表示未定型；定型后必须有 `id`；业务数据进 `data.<pluginId>`）
 - 设计依据：[架构设计.md](架构设计.md)
 
 ## 范围
 
-- 只处理 `type` 缺失 / 空串 / `note`（大小写不敏感）的笔记；`type` 为 `card`、`post` 等其他值时**完全不碰**。
+- 只处理 `type` 为 `note`（大小写不敏感）的笔记；`type` 为空（未定型）或为 `card`、`post` 等其他值时**完全不碰**。
+- 新建 `.md` 文件且没有 `type` 键时，写入 `type: ""` 作为种子（可关闭）。
 - 不写任何业务字段；`data` 与未知顶级字段原样保留（字段顺序重排时未知字段排在 `data` 之后）。
 - 自动排除以 `.` 开头的路径段（`.obsidian`、`.trash`、`.history` 等）与非 `.md` 文件。
 
@@ -15,13 +16,13 @@
 
 | 字段 | 语义 | 归属 | 写入时机 |
 |---|---|---|---|
-| `type` | 形态标识；缺失或空串视为 `note`，补齐时写成 `note` | 用户 | 本插件只在缺失时补 `note`，永不改写已有值 |
-| `id` | 笔记唯一身份（UUID） | 插件 | 缺失时生成；此后永不改写 |
-| `aliases` | 完整语义标题（本库约定只写一个元素） | 用户 | 首次补齐为 `[]`，此后不自动写 |
-| `tags` | 话题（多值） | 用户 | 首次补齐为 `[]`，此后不自动写 |
-| `ctime` | **内容创建时间**（不是文件创建时间；迁移旧笔记可手工写历史值） | 插件初始化，用户可修正 | 首次补齐；已有值不动 |
-| `mtime` | **内容最近一次被确认的修改时间**（不是文件 mtime） | 插件 | 首次补齐与确认动作；绝不倒退 |
-| `committed` | 自上次确认以来内容是否变过 | 插件置 `false`，只有确认动作置 `true` | 真实变更 → `false`（每周期一次）；确认 → `true` |
+| `type` | 形态标识；空串表示未定型 | 用户 | 本插件只在新建文件时种 `""`；之后永不改写 |
+| `id` | 笔记唯一身份（UUID） | 插件 | 首次定型（`type=note` 且缺 `id`）时生成；此后永不改写 |
+| `aliases` | 完整语义标题（本库约定只写一个元素） | 用户 | 首次定型补齐 `[]`，此后不自动写 |
+| `tags` | 话题（多值） | 用户 | 首次定型补齐 `[]`，此后不自动写 |
+| `ctime` | **内容创建时间**（不是文件创建时间；迁移旧笔记可手工写历史值） | 插件初始化，用户可修正 | 首次定型补齐；已有值不动 |
+| `mtime` | **内容最近一次被确认的修改时间**（不是文件 mtime） | 插件 | 首次定型与确认动作；绝不倒退 |
+| `committed` | 自上次确认以来文件是否变过 | 插件置 `false`，只有确认动作置 `true` | 文件变化 → `false`（每周期一次）；确认 → `true` |
 
 字段顺序：`aliases → tags → type → ctime → mtime → committed → id → data → 其他字段`。
 
@@ -30,21 +31,24 @@
 ## 写入规则
 
 - **只补不改**：已存在的字段一律不动（含迁移时手工写入的历史 `ctime`/`mtime`）；永不自动删除。
-- **惰性补齐**：只在编辑器输入（`editor-change`）或显式命令时补字段；不订阅 `create`、不监听打开、不做后台全库扫描。
-- **真实变更**：编辑器输入与文件改写（`vault.modify`）把 `committed` 从 `true` 翻成 `false`（每个未确认周期只写一次）；`file-modified` 不补字段。
+- **首次定型**：`type === note` 且缺 `id` 时，自动补齐缺失字段（`id`、`aliases`、`tags`、`ctime`、`mtime`、`committed: false`）。已有 `id` 的笔记不再自动补缺失字段（避免把手动删掉的字段又加回来）；需要补用显式命令。
+- **未定型**：`type` 为空或缺失时任何逻辑都不碰，直到用户填成 `note` 或 `card`。
+- **真实变更**：任何非自写的 `vault.modify` 事件（含前置属性改动）都会把 `committed` 从 `true` 翻成 `false`（每个未确认周期只写一次）；已是 `false` 时不再写。
+- **自写回显**：本插件自己的写入也会触发 `modify`，在事件入口用按路径的一次性令牌消费掉（`watcher/echo-guard.ts`），不会把自己的写入误判为变更。
 - **确认动作**：先依次执行已登记的提交钩子，全部成功后写 `committed: true` 与 `mtime = 当前时刻`；任一钩子失败即中止。
-- 写入决策只看当前可观察状态与目标态（幂等），不维护正文 hash 或内容基线，因此不存在写入循环。
+- **类型分发**：按 `type` 值决定归谁管（空 → 忽略；`note` → 本插件；其他 → 不碰），目前暂住本插件。
 
 ## 命令
 
 | 命令 | 说明 |
 |---|---|
-| 初始化当前笔记的前置属性 | 以显式来源补齐当前 note 缺失的字段（不补其他类型） |
+| 初始化当前笔记的前置属性 | 以显式来源补齐当前 note 缺失的字段（不补其他类型，不翻 committed） |
 | 确认当前笔记（标记为已确认） | 执行提交钩子后写 `committed: true` 与 `mtime` |
 | 清理当前笔记的业务属性（保留 type 与 id） | 移除 `aliases`/`tags`/`ctime`/`mtime`/`committed`，保留 `type`/`id` |
 
 ## 设置
 
+- **新建笔记时写入空的 type 属性**（`seedTypeOnCreate`，默认开）：新建 `.md` 且没有 `type` 键时写 `type: ""`。
 - **自动标记未确认变更**（`autoMarkDirty`，默认开）：关闭后不再自动写 `committed`。
 - **事件防抖（毫秒）**（`debounceMs`，默认 800）。
 
@@ -71,13 +75,14 @@ Obsidian 加载的是工作目录里的 `main.js`，只跑 `pnpm build` 不会�
 ```text
 src/
   main.ts                入口：事件订阅、命令、设置页
-  processor.ts           编排：读取 → 归类 → 判定 → 写入
+  processor.ts           编排：读取 → 类型分发 → 判定 → 写入
   settings.ts            设置结构与容错规范化
   plugin-api.ts          对外接口：提交钩子登记
   types.ts               字段常量、顺序契约、领域类型
   watcher/
-    classify.ts          作用域过滤 + 来源归类（纯逻辑）
+    scope.ts             作用域过滤 + 来源标签（纯逻辑）
     debounce.ts          按路径防抖（纯逻辑）
+    echo-guard.ts        自写回显守卫（纯逻辑）
   policy/
     fields.ts            note 字段判定与写入计划（纯逻辑）
     order.ts             字段顺序契约（纯逻辑）
@@ -85,19 +90,22 @@ src/
   frontmatter/
     reader.ts            受管字段读取、编辑器缓冲区优先、坏 YAML 降级
     patch.ts             WritePlan → 目标对象（纯逻辑）
-    writer.ts            串行队列 + 自写标记 + 原子写 + 收敛校验
+    writer.ts            串行队列 + 回显守卫 + 原子写 + 收敛校验
   actions/
+    seed.ts              新建文件的类型种子（写 type: ""）
     commit.ts            确认动作与清理动作
   lib/uuid.ts            UUID 生成与降级链路
   ui/settings-tab.ts     设置页
 test/                    纯逻辑单测
 ```
 
-`policy/**`、`watcher/classify.ts`、`watcher/debounce.ts`、`frontmatter/patch.ts` 不 import `"obsidian"`，可离线单测。
+`policy/**`、`watcher/scope.ts`、`watcher/debounce.ts`、`watcher/echo-guard.ts`、`frontmatter/patch.ts` 不 import `"obsidian"`，可离线单测。
 
 ## 已知取舍
 
-- 在属性面板里新填 `type` 属于 `file-modified`，不会触发补字段；需要补时用命令「初始化当前笔记的前置属性」。
-- 未确认的编辑不推进 `mtime`（它表示"已确认内容的时间"）；要判断是否有改动看 `committed`。
-- 外部工具改写文件（同步、Git）也会把 `committed` 翻成 `false`；误判方向安全（宁可多标，不可漏标）。
-- 不填 `type` 的笔记按 `note` 处理，第一次编辑/初始化时会被补上 `type: note` 与 `id`。
+- 属性面板里填 `type` 走 `vault.modify`，会触发首次定型补齐，不需要手动命令。
+- 编辑在 Obsidian 保存时（发 `modify`）才评估；保存前不会写。
+- 敲个空格再撤销也会把 `committed` 翻成 `false`——有意为之：宁可多标一次未确认，也不能漏标。
+- 外部工具/同步改写文件（含其他插件写 `data`）同样会把 `committed` 翻成 `false`。
+- 清空 `type` 不会清除已有字段；重新填回同一类型时字段仍在。
+- 不校验「类型被改成另一种类型」（准则规定禁止，但插件不做守卫）。

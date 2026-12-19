@@ -4,7 +4,7 @@
  * 这一层是少数允许 import "obsidian" 的地方。
  */
 import { type App, type TFile, getFrontMatterInfo, parseYaml } from "obsidian";
-import { shouldManagePath } from "../watcher/classify.ts";
+import { shouldManagePath } from "../watcher/scope.ts";
 
 export type ReadFailure =
   | "not-markdown"

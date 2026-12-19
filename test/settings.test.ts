@@ -12,6 +12,7 @@ describe("defaultData", () => {
     const data = defaultData();
     assert.equal(data.schemaVersion, SCHEMA_VERSION);
     assert.deepEqual(data.settings, DEFAULT_SETTINGS);
+    assert.equal(DEFAULT_SETTINGS.seedTypeOnCreate, true);
   });
 });
 
@@ -26,11 +27,19 @@ describe("normalizeData", () => {
   it("读取合法设置", () => {
     const { data, warnings } = normalizeData({
       schemaVersion: SCHEMA_VERSION,
-      settings: { autoMarkDirty: false, debounceMs: 1200 },
+      settings: { autoMarkDirty: false, seedTypeOnCreate: false, debounceMs: 1200 },
     });
     assert.equal(data.settings.autoMarkDirty, false);
+    assert.equal(data.settings.seedTypeOnCreate, false);
     assert.equal(data.settings.debounceMs, 1200);
     assert.deepEqual(warnings, []);
+  });
+
+  it("非布尔的 seedTypeOnCreate 退回默认值", () => {
+    const { data } = normalizeData({
+      settings: { seedTypeOnCreate: "yes" },
+    });
+    assert.equal(data.settings.seedTypeOnCreate, DEFAULT_SETTINGS.seedTypeOnCreate);
   });
 
   it("非法 debounceMs 退回默认并给出警告", () => {

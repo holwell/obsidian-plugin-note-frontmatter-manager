@@ -7,15 +7,18 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { PathDebouncer } from "./watcher/debounce.ts";
 import { FrontmatterWriter } from "./frontmatter/writer.ts";
-import { Processor } from "./processor.ts";
+import { Processor, type ProcessOutcome } from "./processor.ts";
 import { PluginApi } from "./plugin-api.ts";
 import { DEFAULT_SETTINGS, normalizeData, type PluginData } from "./settings.ts";
 import { generateUuid } from "./lib/uuid.ts";
 import { SettingsTab } from "./ui/settings-tab.ts";
 import { cleanupManagedFields, commitCurrentNote } from "./actions/commit.ts";
+import { seedTypeField } from "./actions/seed.ts";
+import { shouldManagePath } from "./watcher/scope.ts";
 import type { ChangeSource } from "./types.ts";
 
-const SELF_WRITE_SWEEP_MS = 30_000;
+/** 新建文件的有效期：只有刚创建的文件才种 type（防止加载/同步时误写旧文件）。 */
+const FRESH_CREATE_MS = 10_000;
 
 export default class NoteFrontmatterManager extends Plugin {
   /** 对外接口：其他插件通过 `app.plugins.plugins[<id>].api` 获取。 */
@@ -26,6 +29,7 @@ export default class NoteFrontmatterManager extends Plugin {
   private processor!: Processor;
   private eventDebouncer!: PathDebouncer;
   private readonly queues = new Map<string, Promise<void>>();
+  private layoutReady = false;
 
   async onload(): Promise<void> {
     this.writer = new FrontmatterWriter(this.app);
@@ -44,6 +48,11 @@ export default class NoteFrontmatterManager extends Plugin {
       data: () => this.data,
       generateId: () => generateUuid().value,
       now: () => Date.now(),
+    });
+
+    // 加载期会为已有文件发出 create 事件；只在布局就绪后处理新建事件。
+    this.app.workspace.onLayoutReady(() => {
+      this.layoutReady = true;
     });
 
     this.registerEvents();
@@ -110,12 +119,24 @@ export default class NoteFrontmatterManager extends Plugin {
   // ---------------------------------------------------------------- 事件
 
   private registerEvents(): void {
-    // 刻意不订阅 vault.on("create")：Obsidian 在 vault 加载时会为已存在的文件
-    // 发出 create 事件，会造成"一启动就给全库补字段"。
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         if (!(file instanceof TFile)) return;
+        // 自写回显必须在事件入口消费，不能放到防抖之后用时间窗判断。
+        if (this.writer.consumeEcho(file.path)) return;
         this.debounce(file.path, "file-modified");
+      }),
+    );
+
+    // 新建文件：布局就绪后、且文件确实是刚创建的，才种下空的 type 键。
+    this.registerEvent(
+      this.app.vault.on("create", (file) => {
+        if (!this.layoutReady) return;
+        if (!(file instanceof TFile)) return;
+        if (!this.data.settings.seedTypeOnCreate) return;
+        if (!shouldManagePath(file.path)) return;
+        if (Date.now() - file.stat.ctime > FRESH_CREATE_MS) return;
+        void this.runSeed(file);
       }),
     );
 
@@ -134,19 +155,18 @@ export default class NoteFrontmatterManager extends Plugin {
         this.queues.delete(file.path);
       }),
     );
+  }
 
-    // 用户在编辑器里输入：真实变更与补全字段的来源。
-    this.registerEvent(
-      this.app.workspace.on("editor-change", (_editor, info) => {
-        const file = info?.file;
-        if (file) this.debounce(file.path, "editor-changed");
-      }),
-    );
-
-    // 周期性清理自写标记，避免长时间运行后 Map 无界增长。
-    this.registerInterval(
-      window.setInterval(() => this.writer.sweep(), SELF_WRITE_SWEEP_MS),
-    );
+  private async runSeed(file: TFile): Promise<void> {
+    try {
+      await seedTypeField({ app: this.app, writer: this.writer }, file);
+    } catch (error) {
+      console.warn(
+        `[note-frontmatter-manager] 写入类型种子 ${file.path} 失败：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 
   /** 防抖后按路径重新取一次文件对象（可能已被重命名或删除）。 */
@@ -160,7 +180,14 @@ export default class NoteFrontmatterManager extends Plugin {
   /** 同一路径的评估串行化：避免两个事件并发读改写同一个文件。 */
   private enqueue(file: TFile, source: ChangeSource): Promise<void> {
     const previous = this.queues.get(file.path) ?? Promise.resolve();
-    const run = () => this.runProcess(file, source);
+    const run = async () => {
+      const outcome = await this.runProcess(file, source);
+      if (source === "explicit" && outcome && !outcome.acted) {
+        if (outcome.reason === "not-note") {
+          new Notice("当前笔记的 type 为空或不是 note，本插件不处理");
+        }
+      }
+    };
     const next = previous.then(run, run);
     this.queues.set(file.path, next);
     void next.finally(() => {
@@ -169,15 +196,19 @@ export default class NoteFrontmatterManager extends Plugin {
     return next;
   }
 
-  private async runProcess(file: TFile, source: ChangeSource): Promise<void> {
+  private async runProcess(
+    file: TFile,
+    source: ChangeSource,
+  ): Promise<ProcessOutcome | undefined> {
     try {
-      await this.processor.process(file, source);
+      return await this.processor.process(file, source);
     } catch (error) {
       console.warn(
         `[note-frontmatter-manager] 处理 ${file.path} 失败：${
           error instanceof Error ? error.message : String(error)
         }`,
       );
+      return undefined;
     }
   }
 
@@ -238,7 +269,7 @@ export default class NoteFrontmatterManager extends Plugin {
         new Notice("该笔记已是已确认状态，无需重复确认");
         break;
       case "not-note":
-        new Notice("当前笔记不是 note 类型，本插件不处理");
+        new Notice("当前笔记的 type 为空或不是 note，本插件不处理");
         break;
       case "hook-failed":
         new Notice(`确认失败（提交钩子未通过）：${result.detail ?? ""}`);

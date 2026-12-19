@@ -1,12 +1,13 @@
 /**
  * 编排层：一次文件评估的完整流程。
  *
- * 流程：作用域过滤 → 读取 → 归一化 → 判定 → 写入。
- * 只处理 note 类型（type 缺失/空/note）；其他类型直接跳过。
+ * 流程：作用域过滤 → 读取 → 类型分发 → 判定 → 写入。
+ * type 为空（未定型）或其他类型直接跳过；只有 note 由本插件处理。
+ * 类型分发（按 type 值决定归谁管）目前暂住本插件，将来可抽为独立的调度层。
  */
 import { type App, type TFile } from "obsidian";
-import { type ChangeSource, type Observation } from "./types.ts";
-import { classify, shouldManagePath, sourceLabel } from "./watcher/classify.ts";
+import { type ChangeSource } from "./types.ts";
+import { shouldManagePath, sourceLabel } from "./watcher/scope.ts";
 import { buildWritePlan, isNoteType } from "./policy/fields.ts";
 import { formatTimestamp } from "./policy/timestamp.ts";
 import { readForPlanning } from "./frontmatter/reader.ts";
@@ -36,13 +37,10 @@ export class Processor {
     this.deps = deps;
   }
 
-  async process(file: TFile, source: ChangeSource): Promise<ProcessOutcome> {
+  async process(file: TFile, trigger: ChangeSource): Promise<ProcessOutcome> {
     const { app, writer, data } = this.deps;
 
     if (!shouldManagePath(file.path)) return SKIPPED;
-
-    // 自写判断必须在读取之前取样：写入窗口内的变化是我们的回显。
-    const selfWrite = writer.isSelfWrite(file.path);
 
     const read = await readForPlanning(app, file);
     if (!read.ok) {
@@ -54,33 +52,26 @@ export class Processor {
       return { ...SKIPPED, reason: read.reason };
     }
 
-    // 非 note 类型（card、post…）由各自的插件负责，本插件完全不碰。
-    if (!isNoteType(read.frontmatter)) return SKIPPED;
+    // 类型分发：未定型（空 type）与其他类型（card、post…）都不归本插件。
+    if (!isNoteType(read.frontmatter)) {
+      return { ...SKIPPED, reason: "not-note" };
+    }
 
-    const obs: Observation = {
+    const plan = buildWritePlan({
       path: file.path,
-      source,
-      hasFrontmatter: read.hasFrontmatter,
       frontmatter: read.frontmatter,
       stat: { ctime: file.stat.ctime, mtime: file.stat.mtime },
-      selfWrite,
-      autoMarkDirty: data().settings.autoMarkDirty,
-    };
-
-    const change = classify(obs);
-    const plan = buildWritePlan({
-      obs,
-      change,
       timestamp: formatTimestamp(this.deps.now()),
       generateId: this.deps.generateId,
+      trigger,
+      autoMarkDirty: data().settings.autoMarkDirty,
     });
 
     if (plan === null) return SKIPPED;
 
     console.info(
       `[note-frontmatter-manager] 写入：${file.path}` +
-        `\n  触发来源：${sourceLabel(source)}（${source}）` +
-        `\n  自写窗口内：${selfWrite ? "是" : "否"}` +
+        `\n  触发来源：${sourceLabel(trigger)}（${trigger}）` +
         `\n  将写入：${Object.keys(plan.set).join(", ") || "（无）"}`,
     );
 
