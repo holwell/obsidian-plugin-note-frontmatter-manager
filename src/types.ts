@@ -38,19 +38,6 @@ export const INITIALIZE_FIELDS = [
 
 export const FIELD_ORDER = [...NOTE_FIELDS, DATA_FIELD] as const;
 
-/** 由插件自动写入/维护的字段（type、aliases、tags 归用户声明）。 */
-export const PLUGIN_OWNED: ReadonlySet<string> = new Set([
-  "id",
-  "ctime",
-  "mtime",
-  "committed",
-]);
-
-export type NoteField = (typeof NOTE_FIELDS)[number];
-
-/** 一次评估的触发来源：文件变化事件，或显式命令。 */
-export type ChangeSource = "file-modified" | "explicit";
-
 /** 写入计划：只包含真正需要写的键。 */
 export interface WritePlan {
   path: string;

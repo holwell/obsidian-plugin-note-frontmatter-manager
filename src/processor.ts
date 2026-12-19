@@ -6,8 +6,7 @@
  * 类型分发（按 type 值决定归谁管）目前暂住本插件，将来可抽为独立的调度层。
  */
 import { type App, type TFile } from "obsidian";
-import { type ChangeSource } from "./types.ts";
-import { shouldManagePath, sourceLabel } from "./watcher/scope.ts";
+import { shouldManagePath } from "./watcher/scope.ts";
 import { buildWritePlan, isNoteType } from "./policy/fields.ts";
 import { formatTimestamp } from "./policy/timestamp.ts";
 import { readForPlanning } from "./frontmatter/reader.ts";
@@ -37,7 +36,7 @@ export class Processor {
     this.deps = deps;
   }
 
-  async process(file: TFile, trigger: ChangeSource): Promise<ProcessOutcome> {
+  async process(file: TFile): Promise<ProcessOutcome> {
     const { app, writer, data } = this.deps;
 
     if (!shouldManagePath(file.path)) return SKIPPED;
@@ -63,7 +62,6 @@ export class Processor {
       stat: { ctime: file.stat.ctime, mtime: file.stat.mtime },
       timestamp: formatTimestamp(this.deps.now()),
       generateId: this.deps.generateId,
-      trigger,
       autoMarkDirty: data().settings.autoMarkDirty,
     });
 
@@ -71,7 +69,6 @@ export class Processor {
 
     console.info(
       `[note-frontmatter-manager] 写入：${file.path}` +
-        `\n  触发来源：${sourceLabel(trigger)}（${trigger}）` +
         `\n  将写入：${Object.keys(plan.set).join(", ") || "（无）"}`,
     );
 

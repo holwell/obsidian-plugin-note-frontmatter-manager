@@ -1,5 +1,5 @@
 /**
- * 确认动作与清理动作。
+ * 确认动作。
  *
  * 确认语义：`committed` 表示"自上次确认以来文件是否变过"。
  * 任何非自写的文件变化事件都会由 Processor 把它翻成 false；
@@ -110,33 +110,4 @@ export async function commitCurrentNote(
   return outcome.wrote
     ? { committed: true }
     : { committed: false, reason: "write-failed", detail: outcome.detail };
-}
-
-/**
- * 清理本插件为 note 类型写入的业务字段（回退用途）。
- *
- * 按准则保留 `type` 与 `id`（身份），只移除 `aliases` / `tags` / `ctime` /
- * `mtime` / `committed`；不碰 `data` 与其他字段。
- */
-export async function cleanupManagedFields(
-  deps: CommitDeps,
-  file: TFile,
-): Promise<{ cleaned: boolean; removed: string[] }> {
-  const read = await readForPlanning(deps.app, file);
-  if (!read.ok) return { cleaned: false, removed: [] };
-  if (!isNoteType(read.frontmatter)) return { cleaned: false, removed: [] };
-
-  const removable = ["aliases", "tags", "ctime", "mtime", "committed"];
-  const present = removable.filter((key) =>
-    Object.prototype.hasOwnProperty.call(read.frontmatter, key),
-  );
-  if (present.length === 0) return { cleaned: false, removed: [] };
-
-  const outcome = await deps.writer.mutate(file, (fm) => {
-    for (const key of present) delete fm[key];
-  });
-
-  return outcome.wrote
-    ? { cleaned: true, removed: present }
-    : { cleaned: false, removed: [] };
 }

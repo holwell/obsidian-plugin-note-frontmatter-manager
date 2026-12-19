@@ -23,17 +23,13 @@ const WRITE_BUDGET_WARN = 10;
 
 export interface WriteOutcome {
   wrote: boolean;
-  reason?:
-    | "planned-no-change"
-    | "write-failed"
-    | "not-converged"
-    | "plan-empty";
+  reason?: "write-failed" | "not-converged" | "plan-empty";
   detail?: string;
 }
 
 export class FrontmatterWriter {
   private readonly app: App;
-  private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly queues = new Map<string, Promise<WriteOutcome>>();
   private readonly writeCounts = new Map<string, number>();
   private readonly echoes = new EchoGuard(ECHO_TTL_MS);
 
@@ -61,40 +57,15 @@ export class FrontmatterWriter {
   }
 
   /**
-   * 执行一次自定义变换（用于"清理本插件字段"这类删除操作）。
-   *
-   * 走与 apply 相同的串行队列与回显守卫；`mutate` 抛错则放弃写入。
-   */
-  mutate(file: TFile, mutate: (fm: Record<string, unknown>) => void): Promise<WriteOutcome> {
-    const plan: WritePlan = {
-      path: file.path,
-      set: {},
-      touched: ["__mutate__"],
-    };
-    return this.applyWith(file, plan, mutate);
-  }
-
-  /**
    * 应用一次写入计划。
    *
    * 串行化实现：把本次操作接到该路径的队列尾部；队列本身不 reject
    * （内部已经吃掉异常），因此不会产生未处理的 rejection。
    */
   apply(file: TFile, plan: WritePlan): Promise<WriteOutcome> {
-    return this.applyWith(file, plan, null);
-  }
-
-  /**
-   * 串行执行一次写入：`mutate` 为 null 时按 plan 应用，否则交给自定义变换。
-   */
-  private applyWith(
-    file: TFile,
-    plan: WritePlan,
-    mutate: ((fm: Record<string, unknown>) => void) | null,
-  ): Promise<WriteOutcome> {
     const path = file.path;
     const previous = this.queues.get(path) ?? Promise.resolve();
-    const run = () => this.runApply(file, plan, mutate);
+    const run = () => this.runApply(file, plan);
     const next = previous.then(run, run);
     this.queues.set(path, next);
     void next.finally(() => {
@@ -104,13 +75,9 @@ export class FrontmatterWriter {
     return next;
   }
 
-  private async runApply(
-    file: TFile,
-    plan: WritePlan,
-    mutate: ((fm: Record<string, unknown>) => void) | null,
-  ): Promise<WriteOutcome> {
+  private async runApply(file: TFile, plan: WritePlan): Promise<WriteOutcome> {
     const path = file.path;
-    if (mutate === null && plan.touched.length === 0) {
+    if (plan.touched.length === 0) {
       // 没有要写入的键：不落盘。
       return { wrote: false, reason: "plan-empty" };
     }
@@ -130,14 +97,7 @@ export class FrontmatterWriter {
           // 极罕见：frontmatter 不是对象。此时放弃写入（不制造破坏）。
           throw new Error("frontmatter 不是键值对象，已跳过写入");
         }
-        const target = fm as Record<string, unknown>;
-        if (mutate) {
-          mutate(target);
-          // 删除操作后仍然保证顺序契约。
-          applyPlanInPlace(target, { ...plan, set: {} });
-        } else {
-          applyPlanInPlace(target, plan);
-        }
+        applyPlanInPlace(fm as Record<string, unknown>, plan);
       });
     } catch (error) {
       // 写入失败：撤销回显令牌，避免吞掉用户的下一次真实编辑。
@@ -146,8 +106,6 @@ export class FrontmatterWriter {
       this.diag(`写入失败 ${path}：${detail}`);
       return { wrote: false, reason: "write-failed", detail };
     }
-
-    if (mutate) return { wrote: true };
 
     const converged = await this.verifyConverged(file, plan);
     return converged

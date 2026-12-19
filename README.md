@@ -31,7 +31,7 @@
 ## 写入规则
 
 - **只补不改**：已存在的字段一律不动（含迁移时手工写入的历史 `ctime`/`mtime`）；永不自动删除。
-- **首次定型**：`type === note` 且缺 `id` 时，自动补齐缺失字段（`id`、`aliases`、`tags`、`ctime`、`mtime`、`committed: false`）。已有 `id` 的笔记不再自动补缺失字段（避免把手动删掉的字段又加回来）；需要补用显式命令。
+- **首次定型**：`type === note` 且缺 `id` 时，自动补齐缺失字段（`id`、`aliases`、`tags`、`ctime`、`mtime`、`committed: false`）。已有 `id` 的笔记不再自动补缺失字段（避免把手动删掉的字段又加回来）；需要补时用确认命令（提交时补齐）。
 - **未定型**：`type` 为空或缺失时任何逻辑都不碰，直到用户填成 `note` 或 `card`。
 - **真实变更**：任何非自写的 `vault.modify` 事件（含前置属性改动）都会把 `committed` 从 `true` 翻成 `false`（每个未确认周期只写一次）；已是 `false` 时不再写。
 - **自写回显**：本插件自己的写入也会触发 `modify`，在事件入口用按路径的一次性令牌消费掉（`watcher/echo-guard.ts`），不会把自己的写入误判为变更。
@@ -42,9 +42,7 @@
 
 | 命令 | 说明 |
 |---|---|
-| 初始化当前笔记的前置属性 | 以显式来源补齐当前 note 缺失的字段（不补其他类型，不翻 committed） |
 | 确认当前笔记（标记为已确认） | 执行提交钩子后写 `committed: true` 与 `mtime`，并补齐缺失的 note 字段 |
-| 清理当前笔记的业务属性（保留 type 与 id） | 移除 `aliases`/`tags`/`ctime`/`mtime`/`committed`，保留 `type`/`id` |
 
 ## 设置
 
@@ -80,7 +78,7 @@ src/
   plugin-api.ts          对外接口：提交钩子登记
   types.ts               字段常量、顺序契约、领域类型
   watcher/
-    scope.ts             作用域过滤 + 来源标签（纯逻辑）
+    scope.ts             作用域过滤（纯逻辑）
     debounce.ts          按路径防抖（纯逻辑）
     echo-guard.ts        自写回显守卫（纯逻辑）
   policy/
@@ -94,7 +92,7 @@ src/
     writer.ts            串行队列 + 回显守卫 + 原子写 + 收敛校验
   actions/
     seed.ts              新建文件的类型种子（写 type: ""）
-    commit.ts            确认动作与清理动作
+    commit.ts            确认动作
   lib/uuid.ts            UUID 生成与降级链路
   ui/settings-tab.ts     设置页
 test/                    纯逻辑单测

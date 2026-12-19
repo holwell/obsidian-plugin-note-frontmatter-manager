@@ -7,15 +7,14 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { PathDebouncer } from "./watcher/debounce.ts";
 import { FrontmatterWriter } from "./frontmatter/writer.ts";
-import { Processor, type ProcessOutcome } from "./processor.ts";
+import { Processor } from "./processor.ts";
 import { PluginApi } from "./plugin-api.ts";
 import { DEFAULT_SETTINGS, normalizeData, type PluginData } from "./settings.ts";
 import { generateUuid } from "./lib/uuid.ts";
 import { SettingsTab } from "./ui/settings-tab.ts";
-import { cleanupManagedFields, commitCurrentNote } from "./actions/commit.ts";
+import { commitCurrentNote } from "./actions/commit.ts";
 import { seedTypeField } from "./actions/seed.ts";
 import { shouldManagePath } from "./watcher/scope.ts";
-import type { ChangeSource } from "./types.ts";
 
 /** 新建文件的有效期：只有刚创建的文件才种 type（防止加载/同步时误写旧文件）。 */
 const FRESH_CREATE_MS = 10_000;
@@ -124,7 +123,7 @@ export default class NoteFrontmatterManager extends Plugin {
         if (!(file instanceof TFile)) return;
         // 自写回显必须在事件入口消费，不能放到防抖之后用时间窗判断。
         if (this.writer.consumeEcho(file.path)) return;
-        this.debounce(file.path, "file-modified");
+        this.debounce(file.path);
       }),
     );
 
@@ -170,24 +169,17 @@ export default class NoteFrontmatterManager extends Plugin {
   }
 
   /** 防抖后按路径重新取一次文件对象（可能已被重命名或删除）。 */
-  private debounce(path: string, source: ChangeSource): void {
+  private debounce(path: string): void {
     this.eventDebouncer.push(path, () => {
       const current = this.app.vault.getAbstractFileByPath(path);
-      if (current instanceof TFile) void this.enqueue(current, source);
+      if (current instanceof TFile) void this.enqueue(current);
     });
   }
 
   /** 同一路径的评估串行化：避免两个事件并发读改写同一个文件。 */
-  private enqueue(file: TFile, source: ChangeSource): Promise<void> {
+  private enqueue(file: TFile): Promise<void> {
     const previous = this.queues.get(file.path) ?? Promise.resolve();
-    const run = async () => {
-      const outcome = await this.runProcess(file, source);
-      if (source === "explicit" && outcome && !outcome.acted) {
-        if (outcome.reason === "not-note") {
-          new Notice("当前笔记的 type 为空或不是 note，本插件不处理");
-        }
-      }
-    };
+    const run = () => this.runProcess(file);
     const next = previous.then(run, run);
     this.queues.set(file.path, next);
     void next.finally(() => {
@@ -196,19 +188,15 @@ export default class NoteFrontmatterManager extends Plugin {
     return next;
   }
 
-  private async runProcess(
-    file: TFile,
-    source: ChangeSource,
-  ): Promise<ProcessOutcome | undefined> {
+  private async runProcess(file: TFile): Promise<void> {
     try {
-      return await this.processor.process(file, source);
+      await this.processor.process(file);
     } catch (error) {
       console.warn(
         `[note-frontmatter-manager] 处理 ${file.path} 失败：${
           error instanceof Error ? error.message : String(error)
         }`,
       );
-      return undefined;
     }
   }
 
@@ -216,34 +204,12 @@ export default class NoteFrontmatterManager extends Plugin {
 
   private registerCommands(): void {
     this.addCommand({
-      id: "init-current-note",
-      name: "初始化当前笔记的前置属性",
-      checkCallback: (checking) => {
-        const file = this.app.workspace.getActiveFile();
-        if (!file) return false;
-        if (!checking) void this.enqueue(file, "explicit");
-        return true;
-      },
-    });
-
-    this.addCommand({
       id: "commit-current-note",
       name: "确认当前笔记（标记为已确认）",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
         if (!file) return false;
         if (!checking) void this.runCommit(file);
-        return true;
-      },
-    });
-
-    this.addCommand({
-      id: "cleanup-current-note",
-      name: "清理当前笔记的业务属性（保留 type 与 id）",
-      checkCallback: (checking) => {
-        const file = this.app.workspace.getActiveFile();
-        if (!file) return false;
-        if (!checking) void this.runCleanup(file);
         return true;
       },
     });
@@ -282,23 +248,5 @@ export default class NoteFrontmatterManager extends Plugin {
         new Notice(`确认失败：${result.reason ?? "未知原因"}`);
         break;
     }
-  }
-
-  private async runCleanup(file: TFile): Promise<void> {
-    const result = await cleanupManagedFields(
-      {
-        app: this.app,
-        writer: this.writer,
-        hooks: () => [],
-        now: () => Date.now(),
-        generateId: () => generateUuid().value,
-      },
-      file,
-    );
-    if (result.cleaned) {
-      new Notice(`已移除字段：${result.removed.join("、")}`);
-      return;
-    }
-    new Notice("没有可移除的字段");
   }
 }

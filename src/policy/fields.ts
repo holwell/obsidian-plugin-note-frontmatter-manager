@@ -9,7 +9,6 @@ import {
   NOTE_FIELDS,
   NOTE_TYPE,
   TYPE_FIELD,
-  type ChangeSource,
   type WritePlan,
 } from "../types.ts";
 import {
@@ -93,8 +92,6 @@ export interface WritePlanInput {
   timestamp: string;
   /** 新 id 的生成函数（注入以便测试确定性）。 */
   generateId: () => string;
-  /** 触发来源：file-modified 为文件变化事件，explicit 为显式命令。 */
-  trigger: ChangeSource;
   /** 是否允许自动把 committed 翻成 false（调试开关）。 */
   autoMarkDirty: boolean;
 }
@@ -102,20 +99,19 @@ export interface WritePlanInput {
 /**
  * 判定链：
  * ① 非 note 类型（未定型或其他类型）→ 无操作；
- * ② 补齐：显式命令补齐全部缺失字段；文件变化事件只在「首次定型」（缺 id）
- *    时补齐缺失字段，已初始化过的笔记不再自动补；
- * ③ 文件变化且 committed 已存在且不为 false → 翻成 false（命令不翻）；
+ * ② 首次定型（缺 id）→ 补齐缺失字段（只补不改）；
+ * ③ committed 为 true → 翻成 false；
  * ④ 没有任何要写的键 → 无操作（幂等）。
  */
 export function buildWritePlan(input: WritePlanInput): WritePlan | null {
-  const { frontmatter: fm, trigger, autoMarkDirty } = input;
+  const { frontmatter: fm, autoMarkDirty } = input;
 
   if (!isNoteType(fm)) return null;
 
   const set: Record<string, unknown> = {};
 
   const firstTime = !hasKey(fm, ID_FIELD);
-  if (trigger === "explicit" || firstTime) {
+  if (firstTime) {
     for (const field of INITIALIZE_FIELDS) {
       if (hasKey(fm, field)) continue; // 只补缺失的键，已有值一律不动
       const value = initialValueFor(
@@ -130,7 +126,7 @@ export function buildWritePlan(input: WritePlanInput): WritePlan | null {
     }
   }
 
-  if (trigger !== "explicit" && autoMarkDirty && fm.committed === true) {
+  if (autoMarkDirty && fm.committed === true) {
     set.committed = false;
   }
 
