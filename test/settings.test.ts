@@ -1,0 +1,55 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DEFAULT_SETTINGS,
+  SCHEMA_VERSION,
+  defaultData,
+  normalizeData,
+} from "../src/settings.ts";
+
+describe("defaultData", () => {
+  it("默认行为开关", () => {
+    const data = defaultData();
+    assert.equal(data.schemaVersion, SCHEMA_VERSION);
+    assert.deepEqual(data.settings, DEFAULT_SETTINGS);
+  });
+});
+
+describe("normalizeData", () => {
+  it("空值与非法输入退回默认值", () => {
+    for (const raw of [null, undefined, 1, "x", []]) {
+      const { data } = normalizeData(raw);
+      assert.deepEqual(data.settings, DEFAULT_SETTINGS);
+    }
+  });
+
+  it("读取合法设置", () => {
+    const { data, warnings } = normalizeData({
+      schemaVersion: SCHEMA_VERSION,
+      settings: { autoMarkDirty: false, debounceMs: 1200 },
+    });
+    assert.equal(data.settings.autoMarkDirty, false);
+    assert.equal(data.settings.debounceMs, 1200);
+    assert.deepEqual(warnings, []);
+  });
+
+  it("非法 debounceMs 退回默认并给出警告", () => {
+    const { data, warnings } = normalizeData({
+      settings: { debounceMs: -1 },
+    });
+    assert.equal(data.settings.debounceMs, DEFAULT_SETTINGS.debounceMs);
+    assert.equal(warnings.length, 1);
+  });
+
+  it("旧版本遗留字段（types 等）直接忽略", () => {
+    const { data } = normalizeData({
+      schemaVersion: 1,
+      types: { types: { note: { skip: [] } } },
+      knownTypes: ["note"],
+      settings: { autoMarkDirty: true, debounceMs: 500 },
+    });
+    assert.equal(data.settings.debounceMs, 500);
+    assert.equal("types" in data, false);
+    assert.equal("knownTypes" in data, false);
+  });
+});

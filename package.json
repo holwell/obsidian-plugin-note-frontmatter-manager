@@ -1,0 +1,28 @@
+{
+  "name": "obsidian-note-frontmatter-manager",
+  "version": "0.1.0",
+  "description": "Note frontmatter manager for Obsidian: manages the frontmatter fields of the note type (type, id, aliases, tags, ctime, mtime, committed).",
+  "main": "main.js",
+  "scripts": {
+    "build": "node build.mjs production",
+    "build:dev": "node build.mjs",
+    "build-to-workdir": "node build.mjs production --target",
+    "ship": "node build.mjs production --target",
+    "deploy": "node deploy.mjs",
+    "check": "tsc -noEmit -skipLibCheck",
+    "test": "node test/run.ts"
+  },
+  "keywords": [
+    "obsidian",
+    "frontmatter",
+    "yaml",
+    "metadata"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "esbuild": "^0.25.0",
+    "obsidian": "^1.8.7",
+    "typescript": "^5.9.2"
+  }
+}

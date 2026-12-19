@@ -1,0 +1,9 @@
+{
+  "id": "note-frontmatter-manager",
+  "name": "Note Frontmatter Manager",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "管理 note 类型笔记的前置属性：type、id、aliases、tags、ctime、mtime、committed。",
+  "author": "lhw",
+  "isDesktopOnly": false
+}

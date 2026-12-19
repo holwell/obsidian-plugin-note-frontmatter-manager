@@ -1,0 +1,13 @@
+# 统一换行符：仓库内一律 LF，检出到工作区时按平台还原。
+# 避免 Windows 下的 CRLF 警告，也避免 diff 里出现整文件级的换行符变更。
+* text=auto eol=lf
+
+# 二进制文件不做换行转换
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary
+
+# 以下文件在 diff 里通常看不到有用信息
+package-lock.json -diff
+pnpm-lock.yaml -diff
