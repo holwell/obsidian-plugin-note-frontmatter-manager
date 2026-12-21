@@ -13,11 +13,12 @@ function plan(set: Record<string, unknown>): WritePlan {
 }
 
 describe("FIELD_ORDER", () => {
-  it("顺序为 aliases → tags → type → addReverseCard → priority → ctime → mtime → committed → id → data，不含 category", () => {
+  it("顺序为 aliases → tags → type → sort → addReverseCard → priority → ctime → mtime → committed → id → data，不含 category", () => {
     assert.deepEqual([...FIELD_ORDER], [
       "aliases",
       "tags",
       "type",
+      "sort",
       "addReverseCard",
       "priority",
       "ctime",
@@ -128,6 +129,16 @@ describe("planChangesAnything", () => {
       true,
     );
   });
+
+  it("sort 被手写到末尾时，即使目标值不变也算需要写入并重排", () => {
+    assert.equal(
+      planChangesAnything(
+        { type: "note", committed: false, sort: "name", id: "x" },
+        plan({ committed: false }),
+      ),
+      true,
+    );
+  });
 });
 
 describe("applyPlanInPlace", () => {
@@ -160,6 +171,30 @@ describe("applyPlanInPlace", () => {
       "id",
     ]);
     assert.equal(fm.priority, 10);
+  });
+
+  it("把手动加到末尾的 sort 归位到 type 之后", () => {
+    const fm: Record<string, unknown> = {
+      aliases: [],
+      type: "note",
+      priority: 1,
+      ctime: "2026-01-01",
+      committed: false,
+      id: "x",
+      sort: "name",
+    };
+    assert.equal(isOrdered(fm), false);
+    applyPlanInPlace(fm, plan({ committed: true }));
+    assert.deepEqual(Object.keys(fm), [
+      "aliases",
+      "type",
+      "sort",
+      "priority",
+      "ctime",
+      "committed",
+      "id",
+    ]);
+    assert.equal(fm.sort, "name");
   });
 
   it("保留卡片的 addReverseCard，并放在 type 之后、priority 之前", () => {

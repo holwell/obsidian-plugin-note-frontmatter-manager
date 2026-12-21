@@ -24,7 +24,7 @@
 | `mtime` | **内容最近一次被确认的修改时间**（不是文件 mtime） | 插件 | 首次定型与确认动作；绝不倒退 |
 | `committed` | 自上次确认以来文件是否变过 | 插件置 `false`，只有确认动作置 `true` | 文件变化 → `false`（每周期一次）；确认 → `true` |
 
-字段顺序：`aliases → tags → type → addReverseCard → priority → ctime → mtime → committed → id → data → 其他字段`。
+字段顺序：`aliases → tags → type → sort → addReverseCard → priority → ctime → mtime → committed → id → data → 其他字段`。每次写入（含确认命令）都会按此契约重排。
 
 顺序表来自共享纯包 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order)（`FIELD_ORDER`、`reorder`、`isOrdered`），本插件以依赖引入并由 esbuild 打进 `main.js`。其中 `addReverseCard` 是卡片类型的业务字段，`priority` 是排序插件的跨类型字段：本插件都不写，但重排时保留它们并放在 `type` 之后。
 
@@ -44,7 +44,9 @@
 
 | 命令 | 说明 |
 |---|---|
-| 确认当前笔记（标记为已确认） | 执行提交钩子后写 `committed: true` 与 `mtime`，并补齐缺失的 note 字段 |
+| 确认当前笔记（标记为已确认） | 执行提交钩子后写 `committed: true` 与 `mtime`，并补齐缺失的 note 字段；同时按契约重排字段顺序 |
+| 格式化当前文件字段顺序 | 只重排当前文件的已有键，不增删改值；已合规时不写盘，适合绑快捷键 |
+| 格式化全库字段顺序 | 扫描全库 `.md`（排除点目录），只重排顺序不合规的文件；扫描只读 metadataCache，结束时提示扫描/重排/失败数 |
 
 ## 设置
 
@@ -101,7 +103,7 @@ test/                    纯逻辑单测
 
 `policy/**`、`watcher/scope.ts`、`watcher/debounce.ts`、`watcher/echo-guard.ts`、`frontmatter/patch.ts` 不 import `"obsidian"`，可离线单测。
 
-字段顺序契约不在本仓库内：由外部依赖 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order) 提供（`github:holwell/obsidian-frontmatter-order#v0.2.0`，已随仓库提交编译产物 `dist/`，安装时无需构建）。升级该包版本用 `pnpm update obsidian-frontmatter-order`。
+字段顺序契约不在本仓库内：由外部依赖 [`obsidian-frontmatter-order`](https://github.com/holwell/obsidian-frontmatter-order) 提供（`github:holwell/obsidian-frontmatter-order#v0.3.0`，已随仓库提交编译产物 `dist/`，安装时无需构建）。升级该包版本用 `pnpm update obsidian-frontmatter-order`。
 
 ## 已知取舍
 

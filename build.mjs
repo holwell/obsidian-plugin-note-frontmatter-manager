@@ -15,6 +15,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -43,13 +44,31 @@ const targetDir = wantsTarget
     : pluginDir
   : null;
 
-const exe = existsSync(join(projectRoot, "node_modules/@esbuild/linux-x64/bin/esbuild"))
-  ? join(projectRoot, "node_modules/@esbuild/linux-x64/bin/esbuild")
-  : join(projectRoot, "node_modules/@esbuild/win32-x64/esbuild.exe");
-if (!existsSync(exe)) {
-  console.error(
-    `未找到 esbuild 二进制：${exe}\n请先执行依赖安装（pnpm install --node-linker=hoisted）。`,
-  );
+function findEsbuild() {
+  const platform = `${process.platform}-${process.arch}`;
+  const bin = process.platform === "win32" ? "esbuild.exe" : "esbuild";
+  const hoisted = join(projectRoot, "node_modules/@esbuild", platform, "bin", bin);
+  if (existsSync(hoisted)) return hoisted;
+  const pnpmRoot = join(projectRoot, "node_modules/.pnpm");
+  if (!existsSync(pnpmRoot)) return null;
+  for (const entry of readdirSync(pnpmRoot)) {
+    if (!entry.startsWith(`@esbuild+${platform}@`)) continue;
+    const candidate = join(
+      pnpmRoot,
+      entry,
+      "node_modules/@esbuild",
+      platform,
+      "bin",
+      bin,
+    );
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+const exe = findEsbuild();
+if (!exe) {
+  console.error("未找到 esbuild 二进制，请先执行 pnpm install。");
   process.exit(1);
 }
 

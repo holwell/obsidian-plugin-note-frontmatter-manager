@@ -5,6 +5,7 @@
  * 尤其保证 onunload 之后不留任何定时器或事件订阅。
  */
 import { Notice, Plugin, TFile } from "obsidian";
+import { isOrdered } from "obsidian-frontmatter-order";
 import { PathDebouncer } from "./watcher/debounce.ts";
 import { FrontmatterWriter } from "./frontmatter/writer.ts";
 import { Processor } from "./processor.ts";
@@ -14,6 +15,7 @@ import { generateUuid } from "./lib/uuid.ts";
 import { SettingsTab } from "./ui/settings-tab.ts";
 import { commitCurrentNote } from "./actions/commit.ts";
 import { seedTypeField } from "./actions/seed.ts";
+import { formatAllFieldOrder } from "./actions/format-order.ts";
 import { shouldManagePath } from "./watcher/scope.ts";
 
 /** 新建文件的有效期：只有刚创建的文件才种 type（防止加载/同步时误写旧文件）。 */
@@ -261,6 +263,63 @@ export default class NoteFrontmatterManager extends Plugin {
         return true;
       },
     });
+
+    this.addCommand({
+      id: "format-field-order",
+      name: "格式化全库字段顺序",
+      callback: () => void this.runFormatFieldOrder(),
+    });
+
+    this.addCommand({
+      id: "format-current-field-order",
+      name: "格式化当前文件字段顺序",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || !shouldManagePath(file.path)) return false;
+        if (!checking) void this.runFormatCurrentFieldOrder(file);
+        return true;
+      },
+    });
+  }
+
+  /** 单文件版：已符合顺序时不写盘，方便绑快捷键反复按。 */
+  private async runFormatCurrentFieldOrder(file: TFile): Promise<void> {
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter as
+      | Record<string, unknown>
+      | undefined;
+    if (!frontmatter) {
+      new Notice("当前文件没有前置属性，无需格式化");
+      return;
+    }
+    if (isOrdered(frontmatter)) {
+      new Notice("当前文件字段顺序已符合契约");
+      return;
+    }
+    const outcome = await this.writer.reorderOnly(file);
+    new Notice(
+      outcome.wrote
+        ? "已格式化当前文件字段顺序"
+        : `格式化失败：${outcome.detail ?? "未知原因"}`,
+    );
+  }
+
+  /** 只重排顺序不合规的文件；只读扫描，避免全库写盘。 */
+  private async runFormatFieldOrder(): Promise<void> {
+    const files = this.app.vault
+      .getMarkdownFiles()
+      .filter((file) => shouldManagePath(file.path));
+    const result = await formatAllFieldOrder({
+      files,
+      readFrontmatter: (file) =>
+        (this.app.metadataCache.getFileCache(file)?.frontmatter as
+          | Record<string, unknown>
+          | undefined) ?? null,
+      reorderFile: (file) => this.writer.reorderOnly(file),
+    });
+    const failed = result.failed > 0 ? `，失败 ${result.failed} 篇` : "";
+    new Notice(
+      `字段顺序：扫描 ${result.scanned} 篇，重排 ${result.reordered} 篇${failed}`,
+    );
   }
 
   private async runCommit(file: TFile): Promise<void> {

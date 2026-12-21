@@ -11,3 +11,4 @@ import "./scope.test.ts";
 import "./echo-guard.test.ts";
 import "./debounce.test.ts";
 import "./settings.test.ts";
+import "./format-order.test.ts";

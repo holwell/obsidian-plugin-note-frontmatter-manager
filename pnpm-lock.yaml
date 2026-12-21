@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       obsidian-frontmatter-order:
-        specifier: github:holwell/obsidian-frontmatter-order#v0.2.0
-        version: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/a8ca85bf5bcbce387c1dfbea7b2ea5b1d69c7d79
+        specifier: github:holwell/obsidian-frontmatter-order#v0.3.0
+        version: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b
     devDependencies:
       '@types/node':
         specifier: ^26.6.5
@@ -215,8 +215,8 @@ packages:
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
 
-  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/a8ca85bf5bcbce387c1dfbea7b2ea5b1d69c7d79:
-    resolution: {gitHosted: true, integrity: sha512-ZW08C21aNyfvrBxixqTSPfoUfFV35N5qKjAhUIkXNNVVKQgXiHaGw/vr78T5hs6GEh6oW4lcG5roe5Fc+EWUIg==, tarball: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/a8ca85bf5bcbce387c1dfbea7b2ea5b1d69c7d79}
+  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b:
+    resolution: {gitHosted: true, integrity: sha512-xHfzvLalsv0zZ8rB+eqji0LF20bJxgKM5ToYYGDCXxOTPx6H1pWhxllYpS0EdlbkT2DqA5aEtudZLQd3/8s9rQ==, tarball: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b}
     version: 0.2.0
 
   obsidian@1.16.0:
@@ -379,7 +379,7 @@ snapshots:
 
   moment@2.31.0: {}
 
-  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/a8ca85bf5bcbce387c1dfbea7b2ea5b1d69c7d79: {}
+  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b: {}
 
   obsidian@1.16.0(@codemirror/state@6.7.6)(@codemirror/view@6.43.13):
     dependencies:

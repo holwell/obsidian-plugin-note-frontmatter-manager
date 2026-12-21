@@ -11,6 +11,7 @@
  * 事件入口消费掉紧随其后的那次 modify；只吞一次，带过期时间，写失败撤销。
  */
 import { type App, type TFile } from "obsidian";
+import { isOrdered, reorder } from "obsidian-frontmatter-order";
 import type { WritePlan } from "../types.ts";
 import { applyPlanInPlace } from "./patch.ts";
 import { EchoGuard } from "../watcher/echo-guard.ts";
@@ -73,6 +74,47 @@ export class FrontmatterWriter {
       if (this.queues.get(path) === next) this.queues.delete(path);
     });
     return next;
+  }
+
+  /**
+   * 只重排字段顺序，不写任何值。
+   *
+   * 与 apply 共用同一条串行队列与回显守卫：重排自身触发的 modify
+   * 不会被 watcher 误判为用户改动而把 committed 置为 false。
+   */
+  reorderOnly(file: TFile): Promise<WriteOutcome> {
+    const path = file.path;
+    const previous = this.queues.get(path) ?? Promise.resolve();
+    const run = () => this.runReorder(file);
+    const next = previous.then(run, run);
+    this.queues.set(path, next);
+    void next.finally(() => {
+      if (this.queues.get(path) === next) this.queues.delete(path);
+    });
+    return next;
+  }
+
+  private async runReorder(file: TFile): Promise<WriteOutcome> {
+    const path = file.path;
+    this.echoes.arm(path);
+    try {
+      await this.app.fileManager.processFrontMatter(file, (raw: unknown) => {
+        if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+          throw new Error("frontmatter 不是键值对象，已跳过写入");
+        }
+        const fm = raw as Record<string, unknown>;
+        if (isOrdered(fm)) return;
+        const ordered = reorder(fm);
+        for (const key of Object.keys(fm)) delete fm[key];
+        Object.assign(fm, ordered);
+      });
+    } catch (error) {
+      this.echoes.cancel(path);
+      const detail = error instanceof Error ? error.message : String(error);
+      this.diag(`重排字段顺序失败 ${path}：${detail}`);
+      return { wrote: false, reason: "write-failed", detail };
+    }
+    return { wrote: true };
   }
 
   private async runApply(file: TFile, plan: WritePlan): Promise<WriteOutcome> {
