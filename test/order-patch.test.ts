@@ -13,7 +13,7 @@ function plan(set: Record<string, unknown>): WritePlan {
 }
 
 describe("FIELD_ORDER", () => {
-  it("顺序为 aliases → tags → type → sort → addReverseCard → priority → ctime → mtime → committed → id → data，不含 category", () => {
+  it("顺序为 aliases → tags → type → sort → addReverseCard → priority → excalidraw-plugin → ctime → mtime → committed → id → data，不含 category", () => {
     assert.deepEqual([...FIELD_ORDER], [
       "aliases",
       "tags",
@@ -21,6 +21,7 @@ describe("FIELD_ORDER", () => {
       "sort",
       "addReverseCard",
       "priority",
+      "excalidraw-plugin",
       "ctime",
       "mtime",
       "committed",

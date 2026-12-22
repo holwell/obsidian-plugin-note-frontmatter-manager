@@ -20,7 +20,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "obsidian-frontmatter-order": "github:holwell/obsidian-frontmatter-order#v0.3.0"
+    "obsidian-frontmatter-order": "github:holwell/obsidian-frontmatter-order#v0.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

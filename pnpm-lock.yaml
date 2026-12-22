@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       obsidian-frontmatter-order:
-        specifier: github:holwell/obsidian-frontmatter-order#v0.3.0
-        version: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b
+        specifier: github:holwell/obsidian-frontmatter-order#v0.4.0
+        version: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/707e1020022bbb0c5582725e83970f0a2ee54cae
     devDependencies:
       '@types/node':
         specifier: ^26.6.5
@@ -215,9 +215,9 @@ packages:
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
 
-  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b:
-    resolution: {gitHosted: true, integrity: sha512-xHfzvLalsv0zZ8rB+eqji0LF20bJxgKM5ToYYGDCXxOTPx6H1pWhxllYpS0EdlbkT2DqA5aEtudZLQd3/8s9rQ==, tarball: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b}
-    version: 0.2.0
+  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/707e1020022bbb0c5582725e83970f0a2ee54cae:
+    resolution: {gitHosted: true, integrity: sha512-xiTtw95pEJhYebBFwPnJOirYzorO6mNuSTZIVeHfwP4Y342Jo3h1ceoLBPb4vRK6knfbW0jscjovkTB3k0SPOg==, tarball: https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/707e1020022bbb0c5582725e83970f0a2ee54cae}
+    version: 0.4.0
 
   obsidian@1.16.0:
     resolution: {integrity: sha512-kMnyIP3t1QrxUNyQVqs3hrobUS5cD1HJHPeK9pZBez+oY1Th6zYZ2/tgrE9etSURpmam76YBWGbhwU9lubHqJA==}
@@ -379,7 +379,7 @@ snapshots:
 
   moment@2.31.0: {}
 
-  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/b50b67d85e55fc195e4bfe0f9a29da1dc725870b: {}
+  obsidian-frontmatter-order@https://codeload.github.com/holwell/obsidian-frontmatter-order/tar.gz/707e1020022bbb0c5582725e83970f0a2ee54cae: {}
 
   obsidian@1.16.0(@codemirror/state@6.7.6)(@codemirror/view@6.43.13):
     dependencies:
